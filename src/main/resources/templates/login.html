@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="admin-csrf-token" th:content="${csrfToken} ?: ''">
+    <title>HomeEye Admin — 관리자 로그인</title>
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+</head>
+<body class="login-body">
+<div class="login-card">
+    <div class="login-brand">
+        <div class="brand-badge">ADMIN CONSOLE</div>
+        <h1>HomeEye Admin</h1>
+        <p>보안 통합 관리 콘솔 — <strong>ADMIN</strong> 권한 계정 전용</p>
+    </div>
+
+    <div id="loginError" class="alert-box alert-error" hidden></div>
+
+    <form id="adminLoginForm" class="login-form" autocomplete="off">
+        <div class="field">
+            <label for="email">관리자 아이디 (또는 이메일)</label>
+            <input type="text" id="email" name="email" maxlength="100" placeholder="관리자 아이디를 입력하세요" required autofocus>
+        </div>
+        <div class="field">
+            <label for="password">비밀번호</label>
+            <input type="password" id="password" name="password" maxlength="128" placeholder="비밀번호를 입력하세요" required>
+        </div>
+        <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-full">관리자 로그인</button>
+    </form>
+
+    <div class="login-security-note">
+        <span>BFF HttpOnly 세션</span>
+        <span>Same-Origin CSRF</span>
+        <span>브루트포스 차단</span>
+        <span>감사 로그 기록</span>
+    </div>
+</div>
+<script th:src="@{/js/admin-login.js}"></script>
+</body>
+</html>

@@ -3,13 +3,453 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title th:text="${title}">HomeEye Admin</title>
+    <meta name="admin-csrf-token" th:content="${csrfToken} ?: ''">
+    <title>HomeEye Admin — 통합 운영·보안·고객지원 콘솔</title>
     <link rel="stylesheet" th:href="@{/css/admin.css}">
 </head>
-<body>
-<main class="container">
-    <h1 th:text="${title}">HomeEye Admin</h1>
-    <p>관리자 프로젝트 기본 셋팅이 완료되었습니다.</p>
-</main>
+<body class="console-body">
+
+<div class="admin-layout">
+    <!-- 좌측 사이드바 -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-logo">HomeEye</div>
+            <span class="sidebar-tag">ADMIN</span>
+        </div>
+
+        <nav class="sidebar-nav" id="sidebarNav">
+            <button type="button" class="nav-item active" data-section="dashboard">📊 통합 대시보드</button>
+            <button type="button" class="nav-item" data-section="users">👥 회원 전체 관리</button>
+            <button type="button" class="nav-item" data-section="devices">📹 기기 · CCTV 관리</button>
+            <button type="button" class="nav-item" data-section="tickets">
+                📩 고객 민원 · 문의 (VOC)
+                <span class="nav-badge" id="navOpenTicketBadge" hidden>0</span>
+            </button>
+            <button type="button" class="nav-item" data-section="notices">📢 공지 · FAQ · 사용법</button>
+            <button type="button" class="nav-item" data-section="security">🛡️ 보안 · 세션 · 감사로그</button>
+            <button type="button" class="nav-item" data-section="system">⚙️ 시스템 · 보안정책</button>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="admin-profile">
+                <div class="admin-name" id="adminNickname" th:text="${adminNickname} ?: '관리자'">관리자</div>
+                <div class="admin-email" id="adminEmail" th:text="${adminEmail} ?: ''"></div>
+            </div>
+            <button type="button" id="btnLogout" class="btn btn-danger-outline btn-full">로그아웃</button>
+        </div>
+    </aside>
+
+    <!-- 우측 메인 컨텐츠 -->
+    <div class="main-wrap">
+        <header class="topbar">
+            <div>
+                <h1 id="pageHeading" class="page-heading">통합 대시보드</h1>
+                <p id="pageSubheading" class="page-subheading">HomeEye 전체 회원·기기·보안·고객 민원 현황을 실시간으로 모니터링합니다.</p>
+            </div>
+            <div class="topbar-actions">
+                <span class="status-pill" id="serverHealthPill">연결 확인 중...</span>
+                <button type="button" id="btnGlobalRefresh" class="btn btn-secondary">새로고침</button>
+            </div>
+        </header>
+
+        <main class="content-area">
+            <!-- 1. 통합 대시보드 -->
+            <section class="panel-section active" id="section-dashboard">
+                <div class="kpi-grid" id="kpiGrid"></div>
+                <div class="two-col-grid">
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>최근 접수된 고객 민원 · 문의</h2>
+                            <button type="button" class="btn btn-sm btn-secondary" data-jump="tickets">전체 보기</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                <tr><th>유형</th><th>제목</th><th>신고자</th><th>상태</th><th>접수시각</th></tr>
+                                </thead>
+                                <tbody id="dashRecentTickets"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h2>최근 CCTV 접속 · 송출 감사 이력</h2>
+                            <button type="button" class="btn btn-sm btn-secondary" data-jump="security">전체 보기</button>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                <tr><th>계정</th><th>기기명</th><th>이벤트</th><th>연결모드</th><th>IP</th><th>시각</th></tr>
+                                </thead>
+                                <tbody id="dashRecentLogs"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. 회원 관리 -->
+            <section class="panel-section" id="section-users">
+                <div class="card">
+                    <div class="toolbar">
+                        <input type="text" id="userSearch" class="input" placeholder="이메일, 닉네임, 회원 ID(usr_...) 검색">
+                        <select id="userRoleFilter" class="select">
+                            <option value="all">전체 권한</option>
+                            <option value="USER">USER</option>
+                            <option value="ADMIN">ADMIN</option>
+                        </select>
+                        <select id="userProviderFilter" class="select">
+                            <option value="all">전체 가입방식</option>
+                            <option value="LOCAL">LOCAL</option>
+                            <option value="GOOGLE">GOOGLE</option>
+                        </select>
+                        <button type="button" id="btnSearchUsers" class="btn btn-primary">조회</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>회원 ID</th><th>이메일</th><th>닉네임</th><th>가입방식</th><th>권한</th><th>기기 수</th><th>가입일</th><th>관리</th></tr>
+                            </thead>
+                            <tbody id="usersTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. 기기 · CCTV 관리 -->
+            <section class="panel-section" id="section-devices">
+                <div class="card">
+                    <div class="toolbar">
+                        <input type="text" id="deviceSearch" class="input" placeholder="기기명, 기기 ID, 소유자 이메일 검색">
+                        <select id="deviceRoleFilter" class="select">
+                            <option value="all">전체 역할</option>
+                            <option value="CAMERA">CAMERA (송출)</option>
+                            <option value="MONITOR">MONITOR (뷰어)</option>
+                            <option value="UNASSIGNED">UNASSIGNED (미지정)</option>
+                        </select>
+                        <button type="button" id="btnSearchDevices" class="btn btn-primary">조회</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>기기명</th><th>역할</th><th>소유자</th><th>기기 식별자</th><th>등록일</th><th>관리</th></tr>
+                            </thead>
+                            <tbody id="devicesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 4. 고객 민원 · 문의 · 불만 · 요구사항 (VOC) -->
+            <section class="panel-section" id="section-tickets">
+                <div class="card">
+                    <div class="toolbar">
+                        <input type="text" id="ticketSearch" class="input" placeholder="제목, 내용, 고객 이메일 검색">
+                        <select id="ticketCategoryFilter" class="select">
+                            <option value="all">전체 유형</option>
+                            <option value="BUG">문제제기/오류</option>
+                            <option value="USAGE">사용법 문의</option>
+                            <option value="COMPLAINT">불만사항</option>
+                            <option value="FEATURE">기능 요구사항</option>
+                            <option value="CIVIL">민원제기</option>
+                            <option value="SECURITY">보안 신고</option>
+                            <option value="ETC">기타</option>
+                        </select>
+                        <select id="ticketStatusFilter" class="select">
+                            <option value="all">전체 상태</option>
+                            <option value="OPEN">접수 대기</option>
+                            <option value="IN_PROGRESS">처리 중</option>
+                            <option value="RESOLVED">답변 완료</option>
+                            <option value="CLOSED">종결</option>
+                        </select>
+                        <select id="ticketPriorityFilter" class="select">
+                            <option value="all">전체 우선순위</option>
+                            <option value="URGENT">긴급</option>
+                            <option value="HIGH">높음</option>
+                            <option value="NORMAL">보통</option>
+                            <option value="LOW">낮음</option>
+                        </select>
+                        <button type="button" id="btnSearchTickets" class="btn btn-primary">조회</button>
+                        <button type="button" id="btnOpenNewTicket" class="btn btn-success">+ 민원 대리 접수</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>유형</th><th>우선순위</th><th>상태</th><th>제목</th><th>고객</th><th>담당자</th><th>접수일</th><th>처리</th></tr>
+                            </thead>
+                            <tbody id="ticketsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. 공지사항 · FAQ · 사용법 가이드 -->
+            <section class="panel-section" id="section-notices">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>공지사항 · 사용법 가이드 · FAQ 관리</h2>
+                        <button type="button" id="btnOpenNewNotice" class="btn btn-primary">+ 새 공지/FAQ 등록</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>분류</th><th>제목</th><th>고정</th><th>공개</th><th>작성자</th><th>작성일</th><th>관리</th></tr>
+                            </thead>
+                            <tbody id="noticesTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 6. 보안 · 세션 · 감사 로그 -->
+            <section class="panel-section" id="section-security">
+                <div class="subtab-bar">
+                    <button type="button" class="subtab active" data-subtab="access-logs">CCTV 접속 감사 로그</button>
+                    <button type="button" class="subtab" data-subtab="sessions">활성 · 전체 세션 관리</button>
+                    <button type="button" class="subtab" data-subtab="audit-logs">관리자 행위 감사 로그</button>
+                </div>
+
+                <div class="card subtab-panel active" id="subtab-access-logs">
+                    <div class="toolbar">
+                        <input type="text" id="logSearch" class="input" placeholder="계정, 기기명, IP, 연결모드 검색">
+                        <select id="logEventFilter" class="select">
+                            <option value="all">전체 이벤트</option>
+                            <option value="CAMERA_ON">카메라 송출 시작 (CAMERA_ON)</option>
+                            <option value="CAMERA_OFF">카메라 송출 종료 (CAMERA_OFF)</option>
+                            <option value="VIEWER_JOIN">뷰어 시청 시작 (VIEWER_JOIN)</option>
+                            <option value="VIEWER_LEAVE">뷰어 시청 종료 (VIEWER_LEAVE)</option>
+                            <option value="RELAY_FALLBACK">중계 폴백 전환 (RELAY_FALLBACK)</option>
+                        </select>
+                        <button type="button" id="btnSearchLogs" class="btn btn-primary">조회</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>시각</th><th>계정</th><th>기기명</th><th>이벤트</th><th>연결모드</th><th>클라이언트 IP</th></tr>
+                            </thead>
+                            <tbody id="accessLogsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card subtab-panel" id="subtab-sessions">
+                    <div class="toolbar">
+                        <input type="text" id="sessionSearch" class="input" placeholder="계정, 기기 ID, IP 검색">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="sessionActiveOnly" checked> 활성 세션만 보기
+                        </label>
+                        <button type="button" id="btnSearchSessions" class="btn btn-primary">조회</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>상태</th><th>계정</th><th>기기 ID</th><th>IP</th><th>발급일</th><th>만료일</th><th>조치</th></tr>
+                            </thead>
+                            <tbody id="sessionsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card subtab-panel" id="subtab-audit-logs">
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>시각</th><th>관리자</th><th>작업 유형</th><th>대상</th><th>요약</th><th>IP</th></tr>
+                            </thead>
+                            <tbody id="auditLogsTableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. 시스템 & 보안 정책 -->
+            <section class="panel-section" id="section-system">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>HomeEyeAdmin 적용 보안 정책 현황</h2>
+                        <span id="systemServerTime" class="muted"></span>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                            <tr><th>보안 정책</th><th>상태</th><th>적용 상세</th></tr>
+                            </thead>
+                            <tbody id="securityPoliciesBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- 모달 1: 회원 전체 상세 정보 -->
+<div class="modal-backdrop" id="userDetailModal" hidden>
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 id="userDetailTitle">회원 상세 정보</h3>
+            <button type="button" class="modal-close" data-close-modal="userDetailModal">✕</button>
+        </div>
+        <div class="modal-body" id="userDetailBody"></div>
+    </div>
+</div>
+
+<!-- 모달 2: 민원/문의 상세 & 답변 처리 -->
+<div class="modal-backdrop" id="ticketDetailModal" hidden>
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <h3 id="ticketModalTitle">고객 민원 상세 처리</h3>
+            <button type="button" class="modal-close" data-close-modal="ticketDetailModal">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="detail-meta" id="ticketDetailMeta"></div>
+            <div class="detail-content-box" id="ticketDetailContent"></div>
+            <form id="ticketReplyForm" class="modal-form">
+                <input type="hidden" id="replyTicketId">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="replyStatus">처리 상태</label>
+                        <select id="replyStatus" class="select">
+                            <option value="OPEN">접수 대기</option>
+                            <option value="IN_PROGRESS">처리 중</option>
+                            <option value="RESOLVED">답변 완료</option>
+                            <option value="CLOSED">종결</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="replyPriority">우선순위</label>
+                        <select id="replyPriority" class="select">
+                            <option value="LOW">낮음</option>
+                            <option value="NORMAL">보통</option>
+                            <option value="HIGH">높음</option>
+                            <option value="URGENT">긴급</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="replyAdminText">고객 회신 답변 (최대 5,000자)</label>
+                    <textarea id="replyAdminText" rows="4" maxlength="5000" class="textarea" placeholder="고객에게 전달할 답변을 작성하세요"></textarea>
+                </div>
+                <div class="field">
+                    <label for="replyInternalMemo">관리자 내부 메모 (고객 비공개, 최대 3,000자)</label>
+                    <textarea id="replyInternalMemo" rows="2" maxlength="3000" class="textarea" placeholder="장애 원인, 대응 이력 등 내부 공유 메모"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" id="btnDeleteTicket" class="btn btn-danger-outline">삭제</button>
+                    <button type="submit" class="btn btn-primary">답변 및 상태 저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 모달 3: 민원 대리 접수 -->
+<div class="modal-backdrop" id="newTicketModal" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3>고객 민원 · 문의 대리 접수</h3>
+            <button type="button" class="modal-close" data-close-modal="newTicketModal">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="newTicketForm" class="modal-form">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="newTicketEmail">고객 이메일 *</label>
+                        <input type="email" id="newTicketEmail" maxlength="100" class="input" required placeholder="user@example.com">
+                    </div>
+                    <div class="field">
+                        <label for="newTicketNickname">고객 닉네임 (최대 50자)</label>
+                        <input type="text" id="newTicketNickname" maxlength="50" class="input" placeholder="선택 입력">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="newTicketCategory">유형</label>
+                        <select id="newTicketCategory" class="select">
+                            <option value="BUG">문제제기/오류</option>
+                            <option value="USAGE">사용법 문의</option>
+                            <option value="COMPLAINT">불만사항</option>
+                            <option value="FEATURE">기능 요구사항</option>
+                            <option value="CIVIL">민원제기</option>
+                            <option value="SECURITY">보안 신고</option>
+                            <option value="ETC">기타</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="newTicketPriority">우선순위</label>
+                        <select id="newTicketPriority" class="select">
+                            <option value="LOW">낮음</option>
+                            <option value="NORMAL" selected>보통</option>
+                            <option value="HIGH">높음</option>
+                            <option value="URGENT">긴급</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="newTicketTitle">제목 * (2~200자)</label>
+                    <input type="text" id="newTicketTitle" minlength="2" maxlength="200" class="input" required placeholder="문의/민원 제목">
+                </div>
+                <div class="field">
+                    <label for="newTicketDevice">기기/환경 정보 (최대 200자)</label>
+                    <input type="text" id="newTicketDevice" maxlength="200" class="input" placeholder="예: Galaxy S23 / LTE / Chrome">
+                </div>
+                <div class="field">
+                    <label for="newTicketContent">상세 내용 * (5~5,000자)</label>
+                    <textarea id="newTicketContent" rows="4" minlength="5" maxlength="5000" class="textarea" required placeholder="고객이 제기한 상세 내용"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary">접수 등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 모달 4: 공지사항/FAQ 등록·수정 -->
+<div class="modal-backdrop" id="noticeModal" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h3 id="noticeModalTitle">공지사항 · FAQ 등록</h3>
+            <button type="button" class="modal-close" data-close-modal="noticeModal">✕</button>
+        </div>
+        <div class="modal-body">
+            <form id="noticeForm" class="modal-form">
+                <input type="hidden" id="noticeId">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="noticeCategory">분류</label>
+                        <select id="noticeCategory" class="select">
+                            <option value="NOTICE">공지사항</option>
+                            <option value="GUIDE">사용법 가이드</option>
+                            <option value="FAQ">자주 묻는 질문(FAQ)</option>
+                            <option value="MAINTENANCE">시스템 점검</option>
+                            <option value="SECURITY">보안 공지</option>
+                        </select>
+                    </div>
+                    <div class="field checkbox-group">
+                        <label class="checkbox-label"><input type="checkbox" id="noticePinned"> 상단 고정</label>
+                        <label class="checkbox-label"><input type="checkbox" id="noticePublished" checked> 고객 공개</label>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="noticeTitle">제목 * (2~200자)</label>
+                    <input type="text" id="noticeTitle" minlength="2" maxlength="200" class="input" required placeholder="공지 또는 FAQ 제목">
+                </div>
+                <div class="field">
+                    <label for="noticeContent">내용 * (5~10,000자)</label>
+                    <textarea id="noticeContent" rows="6" minlength="5" maxlength="10000" class="textarea" required placeholder="상세 내용을 입력하세요"></textarea>
+                </div>
+                <div class="modal-actions">
+                    <button type="submit" class="btn btn-primary">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script th:src="@{/js/admin.js}"></script>
 </body>
 </html>
